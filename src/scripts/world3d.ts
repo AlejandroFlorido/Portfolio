@@ -47,7 +47,7 @@ const POSITIONS: [number, number, number][] = [
   [0.4, 3.4, 1.2], // Sobre mí: arriba
   [5.6, 1.0, -2.2], // Proyectos: derecha, más al fondo
   [3.4, -3.3, 2.0], // Habilidades: abajo a la derecha, adelante
-  [-4.2, -2.6, -2.8], // Contacto: abajo a la izquierda, al fondo
+  [-3.5, -3.4, -2.8], // Contacto: abajo a la izquierda, al fondo (sin quedar tapado por Reconstruir)
   [-5.4, 2.0, 0.8], // CV: izquierda
   [-3.0, -0.7, 4.0], // Reconstruir: adelante a la izquierda, a media altura
 ];
@@ -111,7 +111,7 @@ export function createWorld(o: WorldOptions) {
   // separan y se vuelven a juntar todo el tiempo, con anillos de obra cortados
   const SHARD_EMI = new THREE.Color(0xd4faff);
   function shardGeometry() {
-    const geo = new THREE.IcosahedronGeometry(NODE_R * 1.05, 0).toNonIndexed();
+    const geo = new THREE.IcosahedronGeometry(NODE_R * 1.05, 0); // ya viene sin índices
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const base = Float32Array.from(pos.array as Float32Array);
     const dirs: THREE.Vector3[] = [];
@@ -309,9 +309,19 @@ export function createWorld(o: WorldOptions) {
   let h = 1;
   let homePpu = 1; // px por unidad a la distancia inicial
 
+  // En pantallas verticales (celular) la constelación se angosta y se estira en
+  // altura para que todos los nodos entren en el ancho, como en la versión 2D.
+  // La deriva gira alrededor del eje vertical, así que se escalan x y z juntos.
+  function fitConstellation(aspect: number) {
+    const sx = aspect < 1 ? Math.max(0.42, Math.min(1, aspect * 0.95)) : 1;
+    const sy = aspect < 1 ? Math.min(1.45, 1 / Math.max(aspect, 0.69)) : 1;
+    POSITIONS.forEach(([x, y, z], i) => nodeBase[i].set(x * sx, y * sy, z * sx));
+  }
+
   function resize() {
     w = innerWidth;
     h = innerHeight;
+    fitConstellation(w / h);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // En pantallas angostas la cámara se aleja un poco para que entre más
@@ -695,7 +705,10 @@ export function createWorld(o: WorldOptions) {
 export function hasWebGL() {
   try {
     const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+    const gl = c.getContext("webgl2") || c.getContext("webgl");
+    // Liberamos el contexto de prueba: los navegadores limitan cuántos puede haber
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return !!gl;
   } catch {
     return false;
   }
