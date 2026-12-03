@@ -25,9 +25,20 @@ const base = import.meta.env.BASE_URL;
     <span data-sound-label>Sonido</span>
   </button>
 
-  <p class="copyright" data-copyright>
+  <footer class="copyright" data-copyright>
     © {new Date().getFullYear()} Alejandro Florido<span class="copyright__rest"> · Todos los derechos reservados</span>
-  </p>
+  </footer>
+
+  <noscript>
+    <div class="noscript">
+      <p>Esta interfaz necesita JavaScript para encenderse.</p>
+      <p>
+        <a href={`${base}cv-alejandro-florido.pdf`}>CV (PDF)</a> ·
+        <a href="https://github.com/AlejandroFlorido">GitHub</a> ·
+        <a href="https://www.linkedin.com/in/alejandro-florido-453950283/">LinkedIn</a>
+      </p>
+    </div>
+  </noscript>
 
   <main class="stage">
     <canvas class="world" aria-hidden="true" data-world></canvas>
@@ -61,7 +72,7 @@ const base = import.meta.env.BASE_URL;
     <nav aria-label="Secciones">
       {
         nodes.map((node, i) => (
-          <button class={`node${node.action ? " node--rebuild" : ""}`} type="button" data-node={node.id} style={`--delay: ${0.15 + i * 0.09}s`}>
+          <button class={`node${node.action ? " node--rebuild" : ""}`} type="button" data-node={node.id} aria-label={`${node.label} ${node.code}`} style={`--delay: ${0.15 + i * 0.09}s`}>
             <span class="node__dot">
               <span class="globe" aria-hidden="true">
                 <span class="globe__spin"><i /><i /><i /><i /><i /></span>
@@ -75,7 +86,7 @@ const base = import.meta.env.BASE_URL;
     </nav>
   </main>
 
-  <aside class="panel" aria-live="polite" aria-labelledby="panel-title" data-panel>
+  <aside class="panel" aria-live="polite" aria-labelledby="panel-title" tabindex="-1" inert data-panel>
     <!-- Anillos en 3D: la sensación de estar dentro del nodo -->
     <div class="panel__orb" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     <div class="panel__inner">
@@ -90,7 +101,7 @@ const base = import.meta.env.BASE_URL;
   </aside>
 
   <span class="closer__link" aria-hidden="true" data-closer-link></span>
-  <button class="closer" type="button" aria-label="Cerrar sección" data-panel-close>
+  <button class="closer" type="button" aria-label="Cerrar sección" inert data-panel-close>
     <span class="closer__dot" aria-hidden="true"></span>
     <span class="closer__label">Cerrar</span>
   </button>
@@ -132,8 +143,10 @@ const base = import.meta.env.BASE_URL;
     const packets = [...document.querySelectorAll<SVGCircleElement>("[data-packet]")];
     const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     // ---------- Escena 3D ----------
-    const world = hasWebGL()
-      ? createWorld({
+    // Si WebGL falla al crear la escena (driver, memoria, bloqueo), queda la versión 2D
+    function tryWorld() {
+      try {
+        return createWorld({
           canvas: document.querySelector<HTMLCanvasElement>("[data-world]")!,
           nodes: [...document.querySelectorAll<HTMLElement>("[data-node]")],
           canNavigate: () =>
@@ -142,10 +155,34 @@ const base = import.meta.env.BASE_URL;
             !body.classList.contains("has-panel"),
           awake: () => body.classList.contains("is-awake"),
           canSpin: () => !body.classList.contains("is-awake") && !body.classList.contains("is-building"),
-        })
-      : null;
+        });
+      } catch (err) {
+        console.warn("[portfolio] Escena 3D no disponible, uso la versión 2D.", err);
+        document.querySelector<HTMLCanvasElement>("[data-world]")!.hidden = true;
+        return null;
+      }
+    }
+    const world = hasWebGL() ? tryWorld() : null;
     if (world) body.classList.add("has-3d");
-    const ONLINE = world ? `en línea · ${nodes.length} nodos · arrastrá para navegar` : `en línea · ${nodes.length} nodos`;
+    const touch = matchMedia("(pointer: coarse)").matches;
+    const ONLINE = world
+      ? `en línea · ${nodes.length} nodos · ${touch ? "deslizá" : "arrastrá"} para navegar`
+      : `en línea · ${nodes.length} nodos`;
+
+    // ---------- Accesibilidad: lo que no se ve tampoco se puede enfocar ----------
+    // (con teclado o lector de pantalla no se llega a botones ocultos o tapados)
+    const closeBtn = document.querySelector<HTMLElement>("[data-panel-close]")!;
+    const nav = document.querySelector<HTMLElement>(".stage nav")!;
+    function syncInert() {
+      const c = body.classList;
+      const rb = c.contains("is-rebuild");
+      panel.inert = !c.contains("has-panel") || rb;
+      closeBtn.inert = !c.contains("has-panel") || rb;
+      nav.inert = !c.contains("is-awake") || rb;
+      stage.inert = rb;
+    }
+    syncInert();
+    new MutationObserver(syncInert).observe(body, { attributes: true, attributeFilter: ["class"] });
 
     // ---------- Reloj ----------
     const tick = () => (clock.textContent = new Date().toLocaleTimeString("es-AR", { hour12: false }));
@@ -418,6 +455,7 @@ const base = import.meta.env.BASE_URL;
 
     let openTimer = 0;
     let openTurn = 0;
+    let returnFocus: HTMLElement | null = null;
     // Con escena 3D, la cámara primero vuela hasta el nodo y después se abre
     let flying = false;
     async function openPanel(id: string) {
@@ -465,6 +503,11 @@ const base = import.meta.env.BASE_URL;
           stage.style.transformOrigin = `${cx}px ${cy}px`;
         }
         panelCrew.prepare(fresh);
+        // Si se abrió con teclado, el foco entra a la sección
+        if (fresh && document.activeElement === nodeButtons[index]) {
+          returnFocus = nodeButtons[index];
+          requestAnimationFrame(() => panel.focus({ preventScroll: true }));
+        }
         panel.classList.remove("is-scanning");
         void panel.offsetWidth; // reinicia la animación de escaneo
         panel.classList.add("is-scanning");
@@ -514,6 +557,11 @@ const base = import.meta.env.BASE_URL;
       links.forEach((l) => l.classList.remove("is-active"));
       setStatus(ONLINE);
       history.replaceState(null, "", location.pathname);
+      // Al cerrar, el foco vuelve al nodo desde el que se abrió
+      if (returnFocus && (panel.contains(document.activeElement) || document.activeElement === closeBtn || document.activeElement === body)) {
+        returnFocus.focus({ preventScroll: true });
+      }
+      returnFocus = null;
       // El amarillo va corriendo a revisar que el cierre no haya roto nada
       if (withSound && closedIndex >= 0) window.setTimeout(() => keeper.checkClosed(closedIndex), 350);
     }
@@ -646,7 +694,7 @@ const base = import.meta.env.BASE_URL;
       btn.addEventListener("pointerleave", leave);
       btn.addEventListener("blur", leave);
     });
-    document.querySelector("[data-panel-close]")!.addEventListener("click", () => closePanel());
+    closeBtn.addEventListener("click", () => closePanel());
     addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
       if (body.classList.contains("is-rebuild")) backToNodes();

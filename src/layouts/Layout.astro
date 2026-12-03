@@ -6,8 +6,13 @@ interface Props {
   description?: string;
 }
 
-const { title = "Alejandro Florido | Portafolio", description = "Portafolio de Alejandro Florido." } = Astro.props;
+const {
+  title = "Alejandro Florido | Portafolio",
+  description = "Portafolio de Alejandro Florido: desarrollo web interactivo y aplicaciones en Python. Interfaz estilo HUD con escena 3D.",
+} = Astro.props;
 const base = import.meta.env.BASE_URL;
+const canonical = new URL(base, Astro.site).href;
+const ogImage = new URL(`${base}og.jpg`, Astro.site).href;
 ---
 
 <!doctype html>
@@ -16,7 +21,19 @@ const base = import.meta.env.BASE_URL;
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content={description} />
+    <meta name="theme-color" content="#03070d" />
+    <meta name="color-scheme" content="dark" />
     <title>{title}</title>
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_AR" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href={`${base}favicon.ico`} sizes="any" />
     <link rel="icon" href={`${base}favicon.png`} type="image/png" />
     <link rel="apple-touch-icon" href={`${base}apple-touch-icon.png`} />

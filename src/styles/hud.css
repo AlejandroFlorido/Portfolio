@@ -1034,3 +1034,19 @@ body.has-3d.is-purging .panel { filter: hue-rotate(160deg) saturate(1.5); }
 @media (prefers-reduced-motion: reduce) {
   body.has-3d .panel__inner { animation: none; }
 }
+
+/* ---------- Accesibilidad y respaldo ---------- */
+.panel:focus { outline: none; }
+.noscript {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  max-width: 90vw;
+  text-align: center;
+  font-size: 0.85rem;
+  letter-spacing: 0.1em;
+  color: var(--text);
+}
+.noscript a { color: var(--cyan); }

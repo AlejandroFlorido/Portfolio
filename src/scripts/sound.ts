@@ -37,7 +37,12 @@ function audio(): AudioContext | null {
   if (!ctx) {
     const Ctor = window.AudioContext ?? (window as any).webkitAudioContext;
     if (!Ctor) return null;
-    ctx = new Ctor();
+    try {
+      ctx = new Ctor();
+    } catch {
+      // Sin audio disponible (política del navegador, dispositivo ocupado): seguimos en silencio
+      return null;
+    }
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -18;
     comp.ratio.value = 4;
@@ -74,9 +79,16 @@ function audio(): AudioContext | null {
     dr.connect(pr).connect(comp);
     dr.connect(fb).connect(dl);
   }
-  if (ctx.state === "suspended") ctx.resume();
+  if (ctx.state === "suspended" && !document.hidden) ctx.resume().catch(() => {});
   return ctx;
 }
+
+// Con la pestaña en segundo plano el audio se pausa (no suena de fondo ni gasta batería)
+document.addEventListener("visibilitychange", () => {
+  if (!ctx) return;
+  if (document.hidden) ctx.suspend().catch(() => {});
+  else if (enabled) ctx.resume().catch(() => {});
+});
 
 /** Conecta un nodo a la salida, con algo de envío a reverb/eco. */
 function out(node: AudioNode, send = 0.5, pan = 0) {
