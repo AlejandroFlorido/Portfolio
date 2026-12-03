@@ -375,6 +375,8 @@ export function createWorld(o: WorldOptions) {
       return;
     }
     if (!drag || drag.id !== e.pointerId) return;
+    // Se soltó el botón fuera de la ventana (no llegó el pointerup): el arrastre terminó
+    if (e.pointerType === "mouse" && e.buttons === 0) return end(e);
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
     drag.x = e.clientX;
@@ -417,6 +419,14 @@ export function createWorld(o: WorldOptions) {
   };
   stage.addEventListener("pointerup", end);
   stage.addEventListener("pointercancel", end);
+  stage.addEventListener("lostpointercapture", end);
+  // Cambiar de ventana a mitad de un gesto no deja el arrastre "pegado"
+  addEventListener("blur", () => {
+    drag = null;
+    pinch.clear();
+    pinchD = 0;
+    document.body.classList.remove("is-dragging-world");
+  });
   addEventListener(
     "wheel",
     (e) => {

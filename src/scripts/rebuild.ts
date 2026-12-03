@@ -127,6 +127,7 @@ export function createRebuilder(o: RebuilderOptions) {
   function wire(x: number, y: number, cls = "") {
     const el = document.createElement("div");
     el.className = `rb-wire ${cls}`;
+    el.setAttribute("aria-hidden", "true"); // recuadro decorativo de obra
     el.innerHTML = `<span class="rb-wire__size"></span>`;
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;

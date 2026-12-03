@@ -1050,3 +1050,4 @@ body.has-3d.is-purging .panel { filter: hue-rotate(160deg) saturate(1.5); }
   color: var(--text);
 }
 .noscript a { color: var(--cyan); }
+::selection { background: rgba(80, 220, 255, 0.32); color: var(--text); }
