@@ -124,7 +124,7 @@ const base = import.meta.env.BASE_URL;
     import { createCloser } from "../scripts/closer";
     import { createKeeper } from "../scripts/keeper";
     import { createPanelCrew } from "../scripts/panel-crew";
-    import { createWorld, hasWebGL } from "../scripts/world3d";
+    import { hasWebGL } from "../scripts/webgl";
     import { createRebuilder } from "../scripts/rebuild";
 
     const topo = startTopo(document.getElementById("topo") as HTMLCanvasElement);
@@ -143,9 +143,12 @@ const base = import.meta.env.BASE_URL;
     const packets = [...document.querySelectorAll<SVGCircleElement>("[data-packet]")];
     const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     // ---------- Escena 3D ----------
+    // Three.js (~600 KB) viene en un archivo aparte que se descarga en paralelo:
+    // el fondo topográfico y el núcleo arrancan sin esperarlo.
     // Si WebGL falla al crear la escena (driver, memoria, bloqueo), queda la versión 2D
-    function tryWorld() {
+    async function tryWorld() {
       try {
+        const { createWorld } = await import("../scripts/world3d");
         return createWorld({
           canvas: document.querySelector<HTMLCanvasElement>("[data-world]")!,
           nodes: [...document.querySelectorAll<HTMLElement>("[data-node]")],
@@ -162,7 +165,12 @@ const base = import.meta.env.BASE_URL;
         return null;
       }
     }
-    const world = hasWebGL() ? tryWorld() : null;
+    // Un toque al núcleo mientras carga la escena no se pierde: se enciende apenas está lista
+    let earlyWake = false;
+    const onEarlyClick = () => (earlyWake = true);
+    core.addEventListener("click", onEarlyClick);
+    const world = hasWebGL() ? await tryWorld() : null;
+    core.removeEventListener("click", onEarlyClick);
     if (world) body.classList.add("has-3d");
     const touch = matchMedia("(pointer: coarse)").matches;
     const ONLINE = world
@@ -737,6 +745,8 @@ const base = import.meta.env.BASE_URL;
     const initial = location.hash.slice(1);
     if (nodes.some((n) => n.id === initial)) {
       wake().then(() => openPanel(initial));
+    } else if (earlyWake) {
+      wake();
     }
   </script>
 </Layout>
