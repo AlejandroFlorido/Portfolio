@@ -72,7 +72,7 @@ const base = import.meta.env.BASE_URL;
     <nav aria-label="Secciones">
       {
         nodes.map((node, i) => (
-          <button class={`node${node.action ? " node--rebuild" : ""}`} type="button" data-node={node.id} aria-label={`${node.label} ${node.code}`} style={`--delay: ${0.15 + i * 0.09}s`}>
+          <button class={`node${node.action ? " node--rebuild" : ""}`} type="button" data-node={node.id} aria-label={node.action ? `${node.label} ${node.code}` : undefined} style={`--delay: ${0.15 + i * 0.09}s`}>
             <span class="node__dot">
               <span class="globe" aria-hidden="true">
                 <span class="globe__spin"><i /><i /><i /><i /><i /></span>
@@ -427,11 +427,15 @@ const base = import.meta.env.BASE_URL;
         body.classList.add("is-awake");
         body.classList.remove("is-booting");
       }, reduceMotion ? 0 : 900);
-      await setStatus("inicializando núcleo…");
-      const built = crew.build();
-      await setStatus("agentes armando interfaz…");
-      await built;
-      body.classList.remove("is-building");
+      try {
+        await setStatus("inicializando núcleo…");
+        const built = crew.build();
+        await setStatus("agentes armando interfaz…");
+        await built;
+      } finally {
+        // Si algo falla al armar, el núcleo no queda bloqueado para siempre
+        body.classList.remove("is-building");
+      }
       if (body.classList.contains("is-awake")) setStatus(ONLINE);
     }
 
@@ -445,10 +449,13 @@ const base = import.meta.env.BASE_URL;
       topo.setIntensity(0.35);
       body.classList.add("is-building");
       setStatus("desarmando interfaz…");
-      // La cámara vuelve a la vista inicial antes de desarmar
-      if (world) await world.home();
-      await crew.unbuild();
-      body.classList.remove("is-building");
+      try {
+        // La cámara vuelve a la vista inicial antes de desarmar
+        if (world) await world.home();
+        await crew.unbuild();
+      } finally {
+        body.classList.remove("is-building");
+      }
       setStatus("en reposo");
       if (!body.classList.contains("is-awake")) closer.roamCore();
     }
@@ -464,11 +471,22 @@ const base = import.meta.env.BASE_URL;
       if (world && index >= 0 && !body.classList.contains("has-panel") && !closing) {
         if (flying) return;
         flying = true;
+        const turn = ++openTurn;
         sfx.hover();
         // Entramos en el nodo: el fondo y todo pasa a ser su interior
         body.classList.add("is-inside");
-        await world.enter(index);
-        flying = false;
+        try {
+          await world.enter(index);
+        } finally {
+          flying = false;
+        }
+        // Si mientras volábamos se canceló (Esc, núcleo) o se apagó, volvemos afuera
+        if (turn !== openTurn || !body.classList.contains("is-awake")) {
+          body.classList.remove("is-inside");
+          await world.exit();
+          if (body.classList.contains("is-awake")) world.home();
+          return;
+        }
       }
       openPanelNow(id);
     }
@@ -526,8 +544,22 @@ const base = import.meta.env.BASE_URL;
     let closing = false;
     async function closePanel(withSound = true) {
       clearTimeout(openTimer);
+      // La cámara todavía está entrando al nodo: se cancela y vuelve afuera sola
+      if (flying) {
+        openTurn++;
+        return;
+      }
       if (!body.classList.contains("has-panel") || closing) return;
       closing = true;
+      try {
+        await closeSequence(withSound);
+      } finally {
+        // Pase lo que pase, la interfaz no queda trabada en "cerrando"
+        closing = false;
+      }
+    }
+
+    async function closeSequence(withSound: boolean) {
       if (withSound) sfx.close();
       setStatus("cerrando sección…");
       openTurn++;
@@ -551,7 +583,6 @@ const base = import.meta.env.BASE_URL;
         await world.exit();
         world.home();
       }
-      closing = false;
       body.classList.remove("has-panel");
       nodeButtons.forEach((b) => b.classList.remove("is-active"));
       links.forEach((l) => l.classList.remove("is-active"));
@@ -583,7 +614,7 @@ const base = import.meta.env.BASE_URL;
 
     let rebuilding = false;
     async function rebuild() {
-      if (rebuilding || closing || !body.classList.contains("is-awake") || body.classList.contains("is-building")) return;
+      if (rebuilding || closing || flying || !body.classList.contains("is-awake") || body.classList.contains("is-building")) return;
       rebuilding = true;
       body.classList.add("is-switching");
       // 1. Los nodos se desarman como al apagar el núcleo
@@ -678,7 +709,7 @@ const base = import.meta.env.BASE_URL;
       if (world?.justDragged()) return; // fue un giro, no un clic
       if (body.classList.contains("is-booting") || body.classList.contains("is-building") || closing || rebuilding) return;
       if (!body.classList.contains("is-awake")) wake();
-      else if (body.classList.contains("has-panel")) closePanel();
+      else if (body.classList.contains("has-panel") || flying) closePanel();
       else sleep();
     });
     nodeButtons.forEach((btn, i) => {
